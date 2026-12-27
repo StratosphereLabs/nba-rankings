@@ -1,5 +1,6 @@
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 if __package__:
     from .ratings import rate
@@ -49,6 +50,28 @@ def build(tables, year):
                 updated=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
+def eastern_day(snapshot):
+    return datetime.fromisoformat(snapshot["updated"]).astimezone(ZoneInfo("America/New_York")).date()
+
+
+def ranked_pairs(snapshot):
+    ranked = sorted(snapshot["players"], key=lambda p: -p["overall"])
+    return [[p["id"], p["overall"]] for p in ranked]
+
+
+def carry_history(old, result):
+    """Keep the last pull per Eastern day for a week, then only Saturdays."""
+    if old["year"] != result["year"] or old.get("pace") != 500:
+        return
+    today, previous = eastern_day(result), eastern_day(old)
+    history = dict(old.get("history", {}))
+    if previous < today:
+        history[previous.isoformat()] = ranked_pairs(old)
+    cutoff = (today - timedelta(days=7)).isoformat()
+    result["history"] = {day: rows for day, rows in history.items()
+                         if day >= cutoff or date.fromisoformat(day).weekday() == 5}
+
+
 def save(result, filename="current"):
     path = DATA / f"{filename}.json"
     if path.exists():
@@ -57,6 +80,7 @@ def save(result, filename="current"):
                 (len(result["players"]) < len(old["players"]) * .85 or
                  max(p["gp"] for p in result["players"]) < max(p["gp"] for p in old["players"]))):
             raise ValueError("Refusing to replace the previous snapshot with regressed data")
+        carry_history(old, result)
     path.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n")
 
 

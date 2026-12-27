@@ -6,7 +6,7 @@ from nba_api.stats.endpoints import (
 )
 
 
-def fetch(year):
+def fetch(year, through=None):
     season = f"{year - 1}-{year % 100:02d}"
     stats = leaguedashplayerstats.LeagueDashPlayerStats
     requests = {
@@ -21,6 +21,8 @@ def fetch(year):
     }
     results = {}
     for table, (endpoint, options) in requests.items():
+        if through:
+            options["date_to_nullable"] = through.strftime("%m/%d/%Y")
         for attempt in range(3):
             time.sleep(2 + 4 * attempt)
             try:

@@ -1,4 +1,5 @@
 import {teams} from './teams.js'
+import {dayOf, previousWeek, weeklyPoints, chart} from './progress.js'
 
 const $ = id => document.getElementById(id)
 const themeButton = $('theme')
@@ -58,7 +59,7 @@ const labels = {name:'Player',team:'Team',gp:'GP',overall:'Overall',scoring:'Sco
   playmaking:'Playmaking',defense:'Defense',min:'MIN',pts:'PTS',reb:'REB',ast:'AST',stl:'STL',blk:'BLK',
   fgPct:'FG%',threePct:'3P%',ftPct:'FT%'}
 const snapshot = 'https://raw.githubusercontent.com/SuperCheese21/nba-rankings/snapshots/current.json'
-let dataset, players = [], sort='overall', direction=-1, view='ratings', page=0, generation=0
+let dataset, latest, baseline, players = [], sort='overall', direction=-1, view='ratings', page=0, generation=0
 const pageSize = 25
 const getJSON = async url => {
   const response = await fetch(url,{signal:AbortSignal.timeout(12000)})
@@ -68,9 +69,20 @@ const getJSON = async url => {
   return data
 }
 
+const byOverall = (a,b) => b.overall-a.overall
 function activate(data) {
+  const selected = $('season').value
+  if (selected==='current') {
+    if (latest && Date.parse(data.updated)<Date.parse(latest.updated)) data = latest
+    if (latest!==data && latest?.year===data.year) {
+      data.history = {...latest.history,...data.history}
+      if (dayOf(latest)<dayOf(data)) data.history[dayOf(latest)] ??= latest.players.map(p=>[p.id,p.overall])
+    }
+    latest = data
+  }
+  baseline = previousWeek(data)
   dataset = data
-  players = [...data.players].sort((a,b) => b.overall-a.overall)
+  players = data.players.sort(byOverall)
   players.forEach((p,i) => {
     p.rank = i+1
     p.fgPct = p.fga ? 100*p.fg/p.fga : null
@@ -81,7 +93,6 @@ function activate(data) {
   for (const key of skills) {
     [...players].sort((a,b) => b[key]-a[key]).forEach((p,i) => p.ranks[key]=i+1)
   }
-  const selected = $('season').value
   if (selected === 'current') {
     const date = new Date(data.updated)
     const fresh = Date.now()-date < 3*3600000
@@ -91,6 +102,7 @@ function activate(data) {
   } else {
     $('status').textContent = selected==='2026-snapshot' ? 'Workbook snapshot · Dec 31, 2025' : 'Season archive'
   }
+  labels.name = baseline || selected==='current' ? 'Player · 7D change' : 'Player'
   $('source').textContent = `${players.length} ranked players · ${data.archive?'Original season workbook':'500-minute pace over 82 games'}`
   renderLeaders()
   renderTable()
@@ -125,6 +137,17 @@ async function load() {
   }
   if (request===generation) checkLatest(request)
 }
+function movement(p) {
+  if (!baseline && $('season').value!=='current') return ''
+  const old = baseline?.ranks.get(p.id)
+  const change = old - p.rank
+  const direction = change>0?'up':change<0?'down':''
+  const description = !old?'Unranked':change===0?'Unchanged':`${direction} ${Math.abs(change)} from #${old}`
+  const label = !baseline ? 'No snapshot exactly 7 days ago' :
+    `${description} on ${baseline.date} ET · 7 days ago`
+  const value = !baseline?'—':!old?'New':change===0?'→':(change>0?'↑':'↓')+Math.abs(change)
+  return `<span class="movement ${direction}" role="img" title="${label}" aria-label="${label}">${value}</span>`
+}
 function renderLeaders() {
   const group = players.filter(p => !$('team').value || p.team===$('team').value)
   $('leaders').innerHTML=group.slice(0,3).map(p=>{
@@ -133,7 +156,7 @@ function renderLeaders() {
     return `<button class="card" style="--color:${teams[p.team].color}" data-rank="${p.rank}">
       <span class="court"></span>${photo(p,true)}
       <span class="tag"><strong>#${p.rank}</strong>${logo(p.team)}${escape(p.team)}</span>
-      <span class="first">${escape(first)}</span>
+      <span class="first">${escape(first)}${movement(p)}</span>
       <b class="last" style="--chars:${Math.max(last.length,9)}">${escape(last)}</b>
       <span class="score">${fmt(p.overall,2)} <small>Overall</small></span>
     </button>`
@@ -144,7 +167,7 @@ function value(p,key) {
   return p[key]
 }
 function cell(p,key) {
-  if (key==='name') return `<button class="name">${photo(p)}<span>${escape(p.name)}</span></button>`
+  if (key==='name') return `<button class="name">${photo(p)}<span class="player-label"><span>${escape(p.name)}</span>${movement(p)}</span></button>`
   if (key==='team') return `<span class="club" title="${teams[p.team].name}">${logo(p.team)}${escape(p.team)}</span>`
   if (key==='gp') return Number(p.gp)
   if (key==='overall') return `<strong>${fmt(p.overall,2)}</strong>`
@@ -224,6 +247,30 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkLates
 
 
 const drawer=$('drawer')
+const seasons = new Map()
+async function career(id, target) {
+  const years = [...$('season').options].map(o=>Number(o.value)).filter(Boolean).reverse()
+  let incomplete = false
+  const points = await Promise.all([...years,'current'].map(async key=>{
+    try {
+      if (key!=='current' || !latest) {
+        if (!seasons.has(key)) seasons.set(key,getJSON(`data/${key}.json`))
+      }
+      const data = (key==='current' && latest) || await seasons.get(key)
+      const rows = [...data.players].sort(byOverall)
+      const index = rows.findIndex(p=>p.id===id)
+      return {label:formatYear(data.year), tick:String(data.year),
+        rank:index<0?null:index+1, overall:rows[index]?.overall}
+    } catch {
+      seasons.delete(key)
+      incomplete = true
+      return {label:String(key), tick:String(key)}
+    }
+  }))
+  if (!target.isConnected) return
+  chart(target, points)
+  if (incomplete) target.append('Some seasons could not be loaded.')
+}
 function openPanel(html){
   $('panel').innerHTML=html
   drawer.showModal()
@@ -245,6 +292,8 @@ function detail(p) {
     <div class="summary"><span>League rank <b>#${p.rank}</b></span><span>Overall <b>${fmt(p.overall,3)}</b></span><span>Games <b>${p.gp}</b></span><span>Min / game <b>${fmt(p.min/p.gp)}</b></span></div>
     <p class="pace">${fmt(p.min)} minutes played · ${pace}</p>
     ${skills.map(k=>`<div class="skill ${k}"><span>${labels[k]}</span><i><b style="width:${100*(players.length-p.ranks[k])/(players.length-1)}%"></b></i><strong>${fmt(p[k],2)}</strong><small>#${p.ranks[k]}</small></div>`).join('')}
+    <h3>Weekly progress · ${formatYear(dataset.year)}</h3><div class="trend" id="weekly"></div>
+    <h3>Career by season</h3><div class="trend" id="career">Loading seasons…</div>
     ${section('Scoring',{
       'Points':p.pts,'Points / game':fmt(p.pts/p.gp),'FG made / att.':p.fg+' / '+p.fga,
       'Field goal %':pct(p.fgPct),'3P made / att.':p.three+' / '+p.tpa,'Three-point %':pct(p.threePct),
@@ -261,6 +310,8 @@ function detail(p) {
       'Defended FGM':p.dfg,'Defended FGA':p.dfga,'Defended FG %':pct(p.dfgPct),'Expected FG %':pct(p.normal),
       'FG % difference':fmt(p.diff)+' pp','Defense minutes':p.dm})}
     </div>`)
+  career(p.id,$('career'))
+  chart($('weekly'),weeklyPoints(dataset,p))
 }
 $('method').onclick=()=>openPanel(`<div class="inside method">
   <div class="kicker">CourtIndex</div><h2 id="title">Methodology</h2>

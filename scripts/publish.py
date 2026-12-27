@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from schedule import active
-from refresh import build
+from refresh import build, carry_history
 from feeds import fetch
 
 ENDPOINT = "repos/SuperCheese21/nba-rankings/contents/current.json"
@@ -42,6 +42,7 @@ def main():
         or max(p["gp"] for p in result["players"]) < max(p["gp"] for p in data["players"])
     ):
         raise ValueError("Refusing a partial or regressed snapshot")
+    carry_history(data, result)
     content = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
     body = dict(message="Refresh regular-season rankings", branch="snapshots",
                 sha=previous["sha"], content=base64.b64encode(content.encode()).decode())

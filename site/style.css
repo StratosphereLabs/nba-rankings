@@ -203,3 +203,20 @@ dt{color:var(--muted)}dd{font-weight:650}
   .nav{gap:4px}.brand{font-size:16px}.brand img{width:23px;height:23px}
   .season select{width:94px}#theme{width:30px;border:none}
 }
+
+.player-label{display:flex;align-items:center;min-width:0}
+.movement{display:inline-block;vertical-align:middle;font-size:14px;letter-spacing:0;font-weight:720;color:var(--muted);margin-left:10px;white-space:nowrap}
+.up{color:#08785d}.down{color:#bd343e}
+[data-theme=dark] .up,.card .up{color:#61e7be}
+[data-theme=dark] .down,.card .down{color:#ff9797}
+.card .movement{background:#10141ebd;padding:3px 5px;border-radius:5px}
+.card .movement:not(.up,.down){color:white}
+.trend{font-size:12px;color:var(--muted)}
+.trend svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair;margin-top:10px;fill:currentColor;font-size:12px}
+.readout{display:flex;justify-content:space-between;font-weight:650;flex-wrap:wrap;gap:4px}
+.readout b{color:var(--ink)}
+.position{color:#275fc2;fill:currentColor}
+.rating{color:#ba4715;fill:currentColor}
+[data-theme=dark] .position{color:#85b6ff}
+[data-theme=dark] .rating{color:#ffa477}
+@media(max-width:760px){.name button{width:162px}.readout{font-size:11px}.trend svg{font-size:13px}}
