@@ -1,1 +1,2 @@
 nba_api==1.12.0
+tzdata; sys_platform == "win32"

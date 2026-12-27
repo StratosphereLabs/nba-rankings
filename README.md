@@ -14,6 +14,14 @@ python3 -m http.server 8080 --directory site
 
 Open http://localhost:8080. The current season starts from the bundled snapshot and checks the public `snapshots` branch for newer data. The app checks again every five minutes while visible and when returning to the tab. The date on the page records the last successful pull. The NBA may post tracking stats later than box scores.
 
+## Ranking history
+
+The 7d indicator compares overall league rank with the last saved rankings exactly seven Eastern calendar days before the displayed update. An up arrow means a better rank, a right arrow means unchanged, New means previously unranked, and a dash means the date is missing. The publisher keeps seven prior days and older Saturdays in `history`, keyed by date with each day's player ID and raw overall rating pairs in rank order.
+
+Open a player and hover, touch, or use the arrow keys on a chart to inspect values. Career points use one result per season from 2013–14 onward, excluding the separate December workbook. Weekly points show season-to-date league rank and overall rating each Saturday from opening week, plus the latest update. Weeks before a player qualified remain visible as unranked.
+
+The first eight Saturdays of 2026–27 were reconstructed using NBA Stats through each game date. Historical stats may include later corrections. Saved snapshots begin December 19, 2026. To fill missing Saturdays in the bundled season, run `python -m scripts.backfill 2026-10-20` from the repository root, substituting the season's opening date. This preserves existing observations. Reinstall the Mac publisher after updating the scripts so new snapshots retain history.
+
 ## Ratings and coverage
 
 * Current players qualify when unrounded season minutes × 82 ≥ 500 × current team games. For traded players the minutes cover the entire season. Team and search filters run after normalization.
@@ -28,6 +36,7 @@ Open http://localhost:8080. The current season starts from the bundled snapshot 
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests
+node tests/progress.test.mjs
 ```
 
 Regression tests recompute every rating for the 2023–24 and 2024–25 seasons from the archived inputs. They also check the minutes cutoff and scoring totals.
